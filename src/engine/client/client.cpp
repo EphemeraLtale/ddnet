@@ -5243,7 +5243,8 @@ int main(int argc, const char **argv)
 
 	// Register protocol and file extensions
 #if defined(CONF_FAMILY_WINDOWS)
-	pClient->ShellRegister();
+	if(!SDL_GetHintBoolean("DDNET_SKIP_SHELL_REGISTER", SDL_FALSE))
+		pClient->ShellRegister();
 #endif
 
 	// Do not automatically translate touch events to mouse events and vice versa.
