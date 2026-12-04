@@ -50,9 +50,15 @@ bool CMenus::DemoFilterChat(const void *pData, int Size, void *pUser)
 	return !Unpacker.Error() && !Sys && Msg == NETMSGTYPE_SV_CHAT;
 }
 
-void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek)
+void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek, bool LoopJustEnabled)
 {
-	if((PositionToSeek >= 0.0f && PositionToSeek <= 1.0f) || TimeToSeek != 0.0f)
+	const IDemoPlayer::CInfo *pInfo = DemoPlayer()->BaseInfo();
+	const bool SeekPosition = PositionToSeek >= 0.0f && PositionToSeek <= 1.0f;
+	// The player automatically pauses when it reads the last tick.
+	const bool ResumeAtEnd = m_DemoLoopWasPlaying && pInfo->m_CurrentTick == pInfo->m_LastTick;
+	const bool SeekLoopStart = m_LoopDemoSlice && (!pInfo->m_Paused || ResumeAtEnd || LoopJustEnabled) &&
+		(pInfo->m_CurrentTick < g_Config.m_ClDemoSliceBegin || pInfo->m_CurrentTick >= g_Config.m_ClDemoSliceEnd);
+	if(SeekPosition || TimeToSeek != 0.0f || SeekLoopStart)
 	{
 		GameClient()->m_Chat.Reset();
 		GameClient()->m_DamageInd.OnReset();
@@ -64,8 +70,16 @@ void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek)
 		GameClient()->m_SuppressEvents = true;
 		if(TimeToSeek != 0.0f)
 			DemoPlayer()->SeekTime(TimeToSeek);
-		else
+		else if(SeekPosition)
 			DemoPlayer()->SeekPercent(PositionToSeek);
+		else
+		{
+			// SetPos stops just before the requested tick, as in CDemoPlayer::SeekTick.
+			if(!DemoPlayer()->SetPos(g_Config.m_ClDemoSliceBegin + 1))
+				m_LoopDemoSlice = false;
+			else if(ResumeAtEnd)
+				DemoPlayer()->Unpause();
+		}
 		GameClient()->m_SuppressEvents = false;
 
 		if(!DemoPlayer()->BaseInfo()->m_Paused &&
@@ -75,6 +89,7 @@ void CMenus::HandleDemoSeeking(float PositionToSeek, float TimeToSeek)
 			DemoPlayer()->Pause();
 		}
 	}
+	m_DemoLoopWasPlaying = m_LoopDemoSlice && !pInfo->m_Paused;
 }
 
 void CMenus::DemoSeekTick(IDemoPlayer::ETickOffset TickOffset)
@@ -99,6 +114,14 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	const bool VideoRendering = false;
 	bool InitialVideoPause = false;
 #endif
+
+	const bool ShowLoopButton = !VideoRendering && !pInfo->m_LiveDemo;
+	const auto HasLoopRange = [&]() {
+		return pInfo->m_FirstTick >= 0 && g_Config.m_ClDemoSliceBegin >= pInfo->m_FirstTick &&
+			g_Config.m_ClDemoSliceBegin < g_Config.m_ClDemoSliceEnd && g_Config.m_ClDemoSliceEnd <= pInfo->m_LastTick;
+	};
+	if(!ShowLoopButton || !HasLoopRange())
+		m_LoopDemoSlice = false;
 
 	const auto &&UpdateLastPauseChange = [&]() {
 		// Immediately hide the pause indicator when unpausing the initial pause when rendering a demo.
@@ -303,7 +326,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 			m_LastSpeedChange = 0.0f;
 	}
 
-	if(CurrentTick == TotalTicks)
+	if(CurrentTick == TotalTicks && !m_LoopDemoSlice)
 	{
 		DemoPlayer()->Pause();
 		PositionToSeek = 0.0f;
@@ -709,6 +732,23 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 	}
 	Ui()->DoToolTip(&s_SliceEndButton, &Button, Localize("Mark the end of a cut (right click to reset)"));
 
+	bool LoopJustEnabled = false;
+	if(ShowLoopButton)
+	{
+		const bool HasRange = HasLoopRange();
+		if(!HasRange)
+			m_LoopDemoSlice = false;
+		ButtonBar.VSplitLeft(Margins, nullptr, &ButtonBar);
+		ButtonBar.VSplitLeft(ButtonbarHeight, &Button, &ButtonBar);
+		static CButtonContainer s_LoopButton;
+		if(Ui()->DoButton_FontIcon(&s_LoopButton, FontIcon::ARROWS_ROTATE, m_LoopDemoSlice, &Button, BUTTONFLAG_LEFT, IGraphics::CORNER_ALL, HasRange) && HasRange)
+		{
+			m_LoopDemoSlice = !m_LoopDemoSlice;
+			LoopJustEnabled = m_LoopDemoSlice;
+		}
+		Ui()->DoToolTip(&s_LoopButton, &Button, HasRange ? Localize("Loop the marked interval") : Localize("Mark a start and end to loop the interval"));
+	}
+
 	// slice save button
 #if defined(CONF_VIDEORECORDER)
 	const bool SliceEnabled = IVideo::Current() == nullptr;
@@ -784,7 +824,7 @@ void CMenus::RenderDemoPlayer(CUIRect MainView)
 		UpdateLastSpeedChange();
 	}
 
-	HandleDemoSeeking(PositionToSeek, TimeToSeek);
+	HandleDemoSeeking(PositionToSeek, TimeToSeek, LoopJustEnabled);
 
 	// render popups
 	if(m_DemoPlayerState != DEMOPLAYER_NONE)

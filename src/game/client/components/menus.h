@@ -471,6 +471,8 @@ protected:
 	// found in menus_demo.cpp
 	vec2 m_DemoControlsPositionOffset = vec2(0.0f, 0.0f);
 	bool m_PausedBeforeSeeking;
+	bool m_LoopDemoSlice = false;
+	bool m_DemoLoopWasPlaying = false;
 	float m_PrevSeekAmount;
 	float m_LastPauseChange = -1.0f;
 	float m_LastSpeedChange = -1.0f;
@@ -479,7 +481,7 @@ protected:
 	static bool DemoFilterChat(const void *pData, int Size, void *pUser);
 	bool FetchHeader(CDemoItem &Item);
 	void FetchAllHeaders();
-	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek);
+	void HandleDemoSeeking(float PositionToSeek, float TimeToSeek, bool LoopJustEnabled = false);
 	void RenderDemoPlayer(CUIRect MainView);
 	void RenderDemoPlayerSliceSavePopup(CUIRect MainView);
 	bool m_DemoBrowserListInitialized = false;

@@ -2331,6 +2331,9 @@ bool CMenus::OnInput(const IInput::CEvent &Event)
 
 void CMenus::OnStateChange(int NewState, int OldState)
 {
+	m_LoopDemoSlice = false;
+	m_DemoLoopWasPlaying = false;
+
 	// reset active item
 	Ui()->SetActiveItem(nullptr);
 

@@ -1522,6 +1522,12 @@ Mark the beginning of a cut (right click to reset)
 Mark the end of a cut (right click to reset)
 == 標記裁切終點 (右鍵重置)
 
+Loop the marked interval
+== 循環播放標記的片段
+
+Mark a start and end to loop the interval
+== 標記起點和終點後即可循環播放
+
 Close the demo player
 == 關閉回放
 
